@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lock Picking Minigame</title>
+  <style>
+    :root {
+      --bg: #111827;
+      --panel: #1f2937;
+      --text: #f9fafb;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --warn: #f59e0b;
+      --arcane: #8b5cf6;
+      --line: #334155;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      background: radial-gradient(circle at top, #1e293b, var(--bg));
+      color: var(--text);
+      display: flex;
+      align-items: flex-start; /* move game to top of screen */
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .game {
+      width: min(1120px, 100%);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0));
+    }
+
+    .header h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+    }
+
+    .header p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.4;
+      font-size: 0.95rem;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-areas: "main sidebar";
+      align-items: start;
+    }
+
+    .sidebar {
+      grid-area: sidebar;
+      border-right: 1px solid var(--line);
+      padding: 20px;
+      background: rgba(255,255,255,0.02);
+      max-height: calc(100vh - 80px);
+      overflow: auto;
+    }
+
+    .game.rogue-mode .dm-only,
+    .game.rogue-mode .sidebar .dm-only {
+      display: none !important;
+    }
+
+    .game.spectator-mode .sidebar {
+      display: none;
+    }
+
+    .game.spectator-mode .layout {
+      grid-template-columns: 1fr;
+      grid-template-areas: "main";
+    }
+
+    .main {
+      grid-area: main;
+      padding: 20px;
+    }
+
+    .game.spectator-mode .main {
+      padding: 24px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .controls {
+      display: grid;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    input[type="number"], select {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #0b1220;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 0.95rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.95rem;
+    }
+
+    .stat-row:last-child { border-bottom: 0; }
+    .value { color: var(--text); font-weight: 700; }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #0b1220;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    button:hover {
+      border-color: #64748b;
+      background: #10192b;
+    }
+
+    button:active { transform: translateY(1px); }
+
+    button.primary {
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      color: #111827;
+      border-color: #f59e0b;
+      font-weight: 700;
+    }
+
+    button.secondary {
+      background: linear-gradient(180deg, #1d4ed8, #1e40af);
+      border-color: #2563eb;
+    }
+
+    .status {
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      line-height: 1.45;
+      color: var(--text);
+    }
+    .status.good { color: #86efac; }
+    .status.bad { color: #fca5a5; }
+    .status.warn { color: #fcd34d; }
+
+    .guard-wrap {
+      margin-top: 10px;
+    }
+
+    .guard-track {
+      height: 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #0b1220;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .guard-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #f59e0b 70%, #ef4444);
+      transition: width 0.2s ease;
+    }
+
+    .lock-board {
+      background: linear-gradient(180deg, #0b1220, #111827);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .angle-meter {
+      width: 100%;
+      position: relative;
+      margin: 4px 0 18px;
+    }
+
+    .angle-track {
+      height: 14px;
+      border-radius: 999px;
+      background: #0b1220;
+      border: 1px solid var(--line);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sweet-spot {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: rgba(34, 197, 94, 0.35);
+      border-left: 1px solid rgba(134,239,172,0.8);
+      border-right: 1px solid rgba(134,239,172,0.8);
+      display: none;
+    }
+
+    .pick-indicator {
+      position: absolute;
+      top: -4px;
+      width: 4px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+      transform: translateX(-50%);
+    }
+
+    .angle-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .lock-visual {
+      position: relative;
+      height: 420px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.06);
+      background: radial-gradient(circle at 50% 35%, #374151, #111827 68%);
+      overflow: hidden;
+    }
+
+    .lock-visual.rusty {
+      background: radial-gradient(circle at 50% 35%, #5b4636, #231814 68%);
+    }
+
+    .lock-visual.vault {
+      background: radial-gradient(circle at 50% 35%, #374151, #020617 70%);
+    }
+
+    .lock-visual.arcane {
+      background: radial-gradient(circle at 50% 35%, #4c1d95, #140b29 68%);
+    }
+
+    .feedback-popup {
+      position: absolute;
+      left: 50%;
+      top: 18px;
+      transform: translateX(-50%) translateY(-8px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 20;
+      text-align: center;
+      max-width: calc(100% - 30px);
+    }
+
+    .feedback-popup.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .feedback-popup.good { border-color: rgba(134,239,172,0.45); color: #86efac; }
+    .feedback-popup.warn { border-color: rgba(252,211,77,0.45); color: #fcd34d; }
+    .feedback-popup.bad { border-color: rgba(252,165,165,0.45); color: #fca5a5; }
+    .feedback-popup.arcane { border-color: rgba(196,181,253,0.45); color: #c4b5fd; }
+
+    .cylinder {
+      position: absolute;
+      left: 50%;
+      top: 56%;
+      width: 340px;
+      height: 240px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: linear-gradient(145deg, #9ca3af, #6b7280 45%, #d1d5db 80%);
+      box-shadow: inset 0 0 0 12px rgba(17,24,39,0.35), inset 0 0 35px rgba(255,255,255,0.15);
+      z-index: 0;
+    }
+
+    .lock-visual.rusty .cylinder {
+      background: linear-gradient(145deg, #c47d3c, #8b5a2b 45%, #d6a36a 80%);
+    }
+
+    .lock-visual.arcane .cylinder {
+      background: linear-gradient(145deg, #c4b5fd, #7c3aed 45%, #ddd6fe 80%);
+      box-shadow: inset 0 0 0 12px rgba(46, 16, 101, 0.45), inset 0 0 35px rgba(196,181,253,0.25), 0 0 25px rgba(139,92,246,0.2);
+    }
+
+    .keyway {
+      position: absolute;
+      left: 50%;
+      top: 64%;
+      width: 200px;
+      height: 118px;
+      transform: translate(-50%, -50%);
+      background: #0b1220;
+      border-radius: 24px 24px 42px 42px;
+      border: 8px solid #4b5563;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .lock-visual.rusty .keyway { border-color: #7c4a22; }
+    .lock-visual.arcane .keyway { border-color: #6d28d9; }
+
+    .keyway::before {
+      content: "";
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 18px;
+      height: 18px;
+      background: #1f2937;
+      border-radius: 999px;
+    }
+
+    .wrench {
+      position: absolute;
+      left: 50%;
+      bottom: 88px;
+      width: 180px;
+      height: 8px;
+      transform-origin: 8px 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fbbf24, #fde68a);
+      box-shadow: 0 0 10px rgba(251,191,36,0.35);
+      transition: transform 0.08s linear;
+      z-index: 2;
+    }
+
+    .wrench::before {
+      content: "";
+      position: absolute;
+      left: -8px;
+      top: -4px;
+      width: 18px;
+      height: 16px;
+      border-radius: 4px;
+      background: #fde68a;
+    }
+
+    .pick {
+      position: absolute;
+      left: 50%;
+      bottom: 105px;
+      width: 178px;
+      height: 4px;
+      transform-origin: 10px 2px;
+      background: linear-gradient(90deg, #e5e7eb, #9ca3af);
+      border-radius: 999px;
+      transition: transform 0.08s linear;
+      box-shadow: 0 0 8px rgba(255,255,255,0.15);
+      z-index: 3;
+    }
+
+    .pick::after {
+      content: "";
+      position: absolute;
+      right: -10px;
+      top: -3px;
+      width: 18px;
+      height: 10px;
+      border-radius: 10px 10px 2px 2px;
+      background: #cbd5e1;
+    }
+
+    .pins {
+      position: absolute;
+      left: 50%;
+      top: 62px;
+      transform: translateX(-50%);
+      width: 240px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      z-index: 4;
+    }
+
+    .pin {
+      width: 36px;
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+    }
+
+    .pin-top, .pin-bottom {
+      width: 24px;
+      border-radius: 8px;
+      transition: height 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .pin-top { height: 34px; background: #64748b; }
+    .pin-bottom { height: 54px; background: #cbd5e1; }
+    .pin.set .pin-bottom { transform: translateY(-12px); background: #86efac; }
+    .pin.binding .pin-bottom { box-shadow: 0 0 16px rgba(245, 158, 11, 0.35); }
+    .pin-label { font-size: 0.75rem; color: var(--muted); }
+
+    .progress {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .pip {
+      height: 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #0b1220;
+    }
+
+    .pip.on { background: var(--good); border-color: var(--good); }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    .success-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(2, 6, 23, 0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 30;
+    }
+
+    .success-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .success-box {
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(134,239,172,0.35);
+      border-radius: 18px;
+      padding: 24px;
+      width: min(460px, calc(100% - 24px));
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+    }
+
+    .success-box h2 {
+      margin: 0 0 10px;
+      color: #86efac;
+    }
+
+    .success-box p {
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0 0 16px;
+    }
+
+    .mode-badge {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 5;
+      font-size: 0.8rem;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(15,23,42,0.9);
+      color: var(--muted);
+    }
+
+    .touch-controls {
+      display: none;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .touch-controls button {
+      min-height: 52px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .share-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .spectator-panel {
+      display: none;
+      margin-bottom: 14px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .game.spectator-mode .spectator-panel {
+      display: grid;
+    }
+
+    .spectator-stat {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .spectator-stat .label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .spectator-stat .big {
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    @media (max-width: 980px) {
+      .layout {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "main"
+          "sidebar";
+      }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: none; }
+      .lock-visual { height: 380px; }
+      .cylinder { width: 300px; height: 220px; }
+      .keyway { width: 180px; }
+      .touch-controls { display: grid; }
+      .spectator-panel { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 8px; }
+      .header, .main, .sidebar, .card, .lock-board { padding-left: 12px; padding-right: 12px; }
+      .lock-visual { height: 320px; }
+      .cylinder { width: 250px; height: 180px; }
+      .keyway { width: 154px; height: 100px; }
+      .pins { width: 190px; top: 56px; }
+      .pick { width: 148px; bottom: 92px; }
+      .wrench { width: 150px; bottom: 78px; }
+      .angle-labels { font-size: 0.72rem; }
+      .share-row, .buttons, .grid-2, .spectator-panel { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="game">
+    <div class="header">
+      <h1>Lock Picking Minigame</h1>
+      <p>Pick the lock with angle and tension, while your character stats, the lock type, and the patrol pressure shape the challenge.</p>
+    </div>
+
+    <div class="card" id="topGuardCard">
+          <h2>Guard Patrol</h2>
+          <div class="stat-row"><span>Alert Level</span><span class="value" id="guardPercent">0%</span></div>
+          <div class="guard-wrap">
+            <div class="guard-track"><div class="guard-fill" id="guardFill"></div></div>
+          </div>
+          <div class="footer-note">If the patrol bar fills, the attempt fails and the lock resets.</div>
+        </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="card">
+          <h2>How to Play</h2>
+          <div class="controls">
+            <div><strong>A / D</strong> move the pick angle left and right.</div>
+            <div><strong>Space</strong> applies tension and attempts to set the current binding pin.</div>
+            <div><strong>R</strong> restarts the current lock.</div>
+            <div><strong>New Lock</strong> randomises a fresh puzzle.</div>
+            <div><strong>DM Apply</strong> uses the selected lock type, patrol speed, and character bonuses.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Character & D&amp;D Modifiers</h2>
+          <div class="grid-2">
+            <div class="field">
+              <label for="dexMod">Dexterity Modifier</label>
+              <input id="dexMod" type="number" min="-2" max="10" value="3" />
+            </div>
+            <div class="field">
+              <label for="toolProf">Thieves' Tools Bonus</label>
+              <input id="toolProf" type="number" min="0" max="12" value="2" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="expertise">Training</label>
+            <select id="expertise">
+              <option value="0">No expertise</option>
+              <option value="1">Expertise</option>
+            </select>
+          </div>
+          <div class="footer-note">Higher bonuses widen the safe angle slightly and reduce pick strain.</div>
+        </div>
+
+        <div class="card dm-only">
+          <h2>DM Controls</h2>
+          <div class="field">
+            <label for="difficulty">Base Difficulty</label>
+            <select id="difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="lockType">Lock Type</label>
+            <select id="lockType">
+              <option value="rusty">Rusty Chest</option>
+              <option value="vault">Noble Vault</option>
+              <option value="arcane">Arcane Lock</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="guardSpeed">Guard Patrol Pressure</label>
+            <select id="guardSpeed">
+              <option value="off">Off</option>
+              <option value="slow" selected>Slow</option>
+              <option value="medium">Medium</option>
+              <option value="fast">Fast</option>
+            </select>
+          </div>
+          <div class="buttons">
+            <button id="applyDmBtn" class="secondary">DM Apply</button>
+            <button id="newLockBtn" class="primary">New Lock</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Stats</h2>
+          <div class="stat-row"><span>Lock Type</span><span class="value" id="lockTypeStat">Rusty Chest</span></div>
+          <div class="stat-row"><span>Pins Set</span><span class="value" id="pinsSet">0 / 5</span></div>
+          <div class="stat-row"><span>Picks Remaining</span><span class="value" id="durability">3</span></div>
+          <div class="stat-row"><span>Attempts</span><span class="value" id="attempts">0</span></div>
+          <div class="stat-row"><span>Best Angle</span><span class="value" id="hintAngle">Hidden</span></div>
+          <div class="progress" id="progress"></div>
+          <div class="footer-note" id="bonusSummary">Current bonuses: modest rogue skill.</div>
+        </div>
+
+        
+
+        <div class="card">
+          <h2>Status</h2>
+          <div class="status" id="status">Find the sweet spot, then apply tension to set the binding pins one by one.</div>
+        </div>
+
+        <div class="card">
+          <h2>Audio</h2>
+          <div class="controls">
+            <div>Pin clicks, wrong-angle clunks, and pick-snap tones are built in using browser audio.</div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="lock-board">
+          <div class="mode-badge" id="modeBadge">Standard Mode</div>
+          <div class="spectator-panel" id="spectatorPanel">
+            <div class="spectator-stat"><div class="label">Lock</div><div class="big" id="spectatorLockType">Rusty Chest</div></div>
+            <div class="spectator-stat"><div class="label">Pins</div><div class="big" id="spectatorPins">0 / 5</div></div>
+            <div class="spectator-stat"><div class="label">Picks</div><div class="big" id="spectatorDurability">3</div></div>
+            <div class="spectator-stat"><div class="label">Status</div><div class="big" id="spectatorStatus">Ready</div></div>
+          </div>
+          <div class="angle-meter">
+            <div class="angle-track">
+              <div class="sweet-spot" id="sweetSpot"></div>
+              <div class="pick-indicator" id="pickIndicator"></div>
+            </div>
+            <div class="angle-labels">
+              <span>0°</span>
+              <span>45°</span>
+              <span>90°</span>
+            </div>
+          </div>
+
+          <div class="lock-visual rusty" id="lockVisual">
+            <div class="feedback-popup" id="feedbackPopup"></div>
+            <div class="pins" id="pins"></div>
+            <div class="cylinder"></div>
+            <div class="keyway"></div>
+            <div class="wrench" id="wrench"></div>
+            <div class="pick" id="pick"></div>
+
+            <div class="success-overlay" id="successOverlay">
+              <div class="success-box">
+                <h2>Lock Opened</h2>
+                <p id="successText">You set every pin and turned the cylinder. Your party can move forward.</p>
+                <button id="nextLockBtn" class="primary">Generate Another Lock</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="touch-controls" id="touchControls">
+            <button id="touchLeft">◀ Angle</button>
+            <button id="touchTension" class="primary">Apply Tension</button>
+            <button id="touchRight">Angle ▶</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      pickAngle: 45,
+      sweetStart: 40,
+      sweetWidth: 12,
+      pinAngles: [],
+      pins: [],
+      durability: 3,
+      attempts: 0,
+      solved: false,
+      difficulty: 'normal',
+      feedbackTimer: null,
+      guardValue: 0,
+      guardTimer: null,
+      guardRate: 0,
+      guardSlowTicks: 0,
+      lockType: 'rusty',
+      dexMod: 3,
+      toolProf: 2,
+      expertise: 0,
+      effectiveTolerance: 4,
+      effectiveDurability: 3,
+      audioCtx: null
+    };
+
+    const difficultyConfig = {
+      easy: { sweetWidth: [16, 20], tolerance: 5.5, durability: 4 },
+      normal: { sweetWidth: [10, 14], tolerance: 4, durability: 3 },
+      hard: { sweetWidth: [6, 10], tolerance: 2.8, durability: 2 }
+    };
+
+    const lockTypeConfig = {
+      rusty: {
+        name: 'Rusty Chest',
+        toleranceMod: 1.2,
+        durabilityMod: 1,
+        guardMod: 0.85,
+        success: 'The chest creaks open with a rusty groan.'
+      },
+      vault: {
+        name: 'Noble Vault',
+        toleranceMod: 0.9,
+        durabilityMod: 0,
+        guardMod: 1,
+        success: 'The vault gives way with a heavy, satisfying click.'
+      },
+      arcane: {
+        name: 'Arcane Lock',
+        toleranceMod: 0.72,
+        durabilityMod: -1,
+        guardMod: 1.15,
+        success: 'A violet shimmer fades as the arcane seal releases.'
+      }
+    };
+
+    const guardSpeedConfig = {
+      off: 0,
+      slow: 0.6,
+      medium: 1.05,
+      fast: 1.6
+    };
+
+    const el = {
+      difficulty: document.getElementById('difficulty'),
+      lockType: document.getElementById('lockType'),
+      guardSpeed: document.getElementById('guardSpeed'),
+      dexMod: document.getElementById('dexMod'),
+      toolProf: document.getElementById('toolProf'),
+      expertise: document.getElementById('expertise'),
+      applyDmBtn: document.getElementById('applyDmBtn'),
+      newLockBtn: document.getElementById('newLockBtn'),
+      nextLockBtn: document.getElementById('nextLockBtn'),
+      pinsSet: document.getElementById('pinsSet'),
+      durability: document.getElementById('durability'),
+      attempts: document.getElementById('attempts'),
+      status: document.getElementById('status'),
+      hintAngle: document.getElementById('hintAngle'),
+      progress: document.getElementById('progress'),
+      sweetSpot: document.getElementById('sweetSpot'),
+      pickIndicator: document.getElementById('pickIndicator'),
+      pick: document.getElementById('pick'),
+      wrench: document.getElementById('wrench'),
+      pins: document.getElementById('pins'),
+      successOverlay: document.getElementById('successOverlay'),
+      feedbackPopup: document.getElementById('feedbackPopup'),
+            guardFill: document.getElementById('guardFill'),
+      guardPercent: document.getElementById('guardPercent'),
+      lockVisual: document.getElementById('lockVisual'),
+      lockTypeStat: document.getElementById('lockTypeStat'),
+      bonusSummary: document.getElementById('bonusSummary'),
+      successText: document.getElementById('successText'),
+      modeBadge: document.getElementById('modeBadge'),
+      spectatorLockType: document.getElementById('spectatorLockType'),
+      spectatorPins: document.getElementById('spectatorPins'),
+      spectatorDurability: document.getElementById('spectatorDurability'),
+      spectatorStatus: document.getElementById('spectatorStatus'),
+      touchLeft: document.getElementById('touchLeft'),
+      touchRight: document.getElementById('touchRight'),
+      touchTension: document.getElementById('touchTension')
+    };
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function ensureAudio() {
+      if (!state.audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) state.audioCtx = new AudioContextClass();
+      }
+      if (state.audioCtx && state.audioCtx.state === 'suspended') state.audioCtx.resume();
+    }
+
+    function tone(freq, duration, type = 'sine', gainValue = 0.03, startOffset = 0) {
+      if (!state.audioCtx) return;
+      const ctx = state.audioCtx;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.value = 0.0001;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const start = ctx.currentTime + startOffset;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(gainValue, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    }
+
+    function playClick() {
+      ensureAudio();
+      tone(880, 0.08, 'triangle', 0.04);
+      tone(1320, 0.06, 'triangle', 0.02, 0.04);
+    }
+
+    function playClunk() {
+      ensureAudio();
+      tone(180, 0.1, 'square', 0.035);
+    }
+
+    function playSnap() {
+      ensureAudio();
+      tone(240, 0.06, 'sawtooth', 0.05);
+      tone(110, 0.12, 'square', 0.03, 0.03);
+    }
+
+    function playArcane() {
+      ensureAudio();
+      tone(523, 0.18, 'sine', 0.03);
+      tone(784, 0.22, 'sine', 0.025, 0.06);
+      tone(1046, 0.2, 'triangle', 0.02, 0.12);
+    }
+
+    function buildPins() {
+      state.pins = Array.from({ length: 5 }, (_, index) => ({
+        index,
+        set: false,
+        binding: index === 0
+      }));
+      renderPins();
+      renderProgress();
+    }
+
+    function renderPins() {
+      el.pins.innerHTML = '';
+      state.pins.forEach((pinObj, i) => {
+        const pin = document.createElement('div');
+        pin.className = 'pin' + (pinObj.set ? ' set' : '') + (pinObj.binding ? ' binding' : '');
+        pin.innerHTML = `
+          <div class="pin-top" style="height:${28 + i * 3}px"></div>
+          <div class="pin-bottom"></div>
+          <div class="pin-label">Pin ${i + 1}</div>
+        `;
+        el.pins.appendChild(pin);
+      });
+    }
+
+    function renderProgress() {
+      el.progress.innerHTML = '';
+      state.pins.forEach(pin => {
+        const pip = document.createElement('div');
+        pip.className = 'pip' + (pin.set ? ' on' : '');
+        el.progress.appendChild(pip);
+      });
+    }
+
+    function updateVisuals() {
+      el.pickIndicator.style.left = `${(state.pickAngle / 90) * 100}%`;
+      el.pick.style.transform = `translateX(-50%) rotate(${-35 + (state.pickAngle / 90) * 70}deg)`;
+      const baseTorque = state.solved ? 30 : state.pins.filter(p => p.set).length * 3;
+      const targetAngle = getActivePinAngle();
+      const distance = Math.abs(state.pickAngle - targetAngle);
+      const resistance = clamp(distance / Math.max(1, state.effectiveTolerance), 0, 3.5);
+      const wrongAngleDrag = state.solved ? 0 : Math.min(14, resistance * 3);
+      el.wrench.style.transform = `translateX(-50%) rotate(${baseTorque - wrongAngleDrag}deg)`;
+    }
+
+    function updateSweetSpot() {
+      el.sweetSpot.style.left = `${(state.sweetStart / 90) * 100}%`;
+      el.sweetSpot.style.width = `${(state.sweetWidth / 90) * 100}%`;
+    }
+
+    function setStatus(message, tone = '') {
+      el.status.textContent = message;
+      el.status.className = 'status' + (tone ? ` ${tone}` : '');
+      el.spectatorStatus.textContent = tone === 'bad' ? 'Trouble' : tone === 'good' ? 'Progress' : 'Picking';
+    }
+
+    function showFeedback(message, tone = '') {
+      clearTimeout(state.feedbackTimer);
+      el.feedbackPopup.textContent = message;
+      el.feedbackPopup.className = 'feedback-popup show' + (tone ? ` ${tone}` : '');
+      state.feedbackTimer = setTimeout(() => {
+        el.feedbackPopup.className = 'feedback-popup';
+      }, 1200);
+    }
+
+    function computeBonuses() {
+      state.dexMod = Number(el.dexMod.value) || 0;
+      state.toolProf = Number(el.toolProf.value) || 0;
+      state.expertise = Number(el.expertise.value) || 0;
+      state.difficulty = el.difficulty.value;
+      state.lockType = el.lockType.value;
+
+      const base = difficultyConfig[state.difficulty];
+      const lock = lockTypeConfig[state.lockType];
+      const skillScore = state.dexMod + state.toolProf + (state.expertise ? state.toolProf : 0);
+      const toleranceBonus = clamp(skillScore * 0.18, 0, 3.2);
+      const durabilityBonus = Math.floor(skillScore / 5);
+
+      state.effectiveTolerance = Math.max(1.4, base.tolerance * lock.toleranceMod + toleranceBonus);
+      state.effectiveDurability = Math.max(1, base.durability + lock.durabilityMod + durabilityBonus);
+
+      el.lockTypeStat.textContent = lock.name;
+      el.bonusSummary.textContent = `Current bonuses: Dex ${state.dexMod >= 0 ? '+' : ''}${state.dexMod}, Tools +${state.toolProf}${state.expertise ? ', Expertise active' : ''}.`;
+      el.lockVisual.className = `lock-visual ${state.lockType}`;
+      el.successText.textContent = lock.success;
+      el.spectatorLockType.textContent = lock.name;
+    }
+
+    function refreshStats() {
+      const setCount = state.pins.filter(p => p.set).length;
+      el.pinsSet.textContent = `${setCount} / 5`;
+      el.durability.textContent = state.durability;
+      el.attempts.textContent = state.attempts;
+      el.hintAngle.textContent = 'Hidden';
+      el.spectatorPins.textContent = `${setCount} / 5`;
+      el.spectatorDurability.textContent = `${state.durability}`;
+      renderProgress();
+      renderPins();
+      updateVisuals();
+    }
+
+    function getActivePin() {
+      return state.pins.find(pin => pin.binding && !pin.set) || null;
+    }
+
+    function getActivePinAngle() {
+      const activePin = getActivePin();
+      return activePin ? state.pinAngles[activePin.index] : state.sweetStart + state.sweetWidth / 2;
+    }
+
+    function refreshGuard() {
+      const pct = clamp(state.guardValue, 0, 100);
+      el.guardFill.style.width = `${pct}%`;
+      el.guardPercent.textContent = `${Math.round(pct)}%`;
+    }
+
+    function stopGuardTimer() {
+      if (state.guardTimer) {
+        clearInterval(state.guardTimer);
+        state.guardTimer = null;
+      }
+    }
+
+    function patrolCaught() {
+      showFeedback('Patrol incoming!', 'bad');
+      setStatus('You hear footsteps. The attempt is abandoned and the lock resets.', 'bad');
+      state.guardValue = 0;
+      refreshGuard();
+      resetLock(false);
+    }
+
+    function startGuardTimer() {
+      stopGuardTimer();
+      const speedKey = el.guardSpeed.value;
+      const baseRate = guardSpeedConfig[speedKey];
+      const lock = lockTypeConfig[state.lockType];
+      state.guardRate = baseRate * lock.guardMod;
+      if (state.guardRate <= 0) {
+        state.guardValue = 0;
+        refreshGuard();
+        return;
+      }
+      state.guardTimer = setInterval(() => {
+        if (state.solved) return;
+        const slowdownMultiplier = state.guardSlowTicks > 0 ? 0.25 : 1;
+        state.guardValue += state.guardRate * slowdownMultiplier;
+        if (state.guardSlowTicks > 0) {
+          state.guardSlowTicks -= 1;
+        }
+        refreshGuard();
+        if (state.guardValue >= 100) {
+          patrolCaught();
+        }
+      }, 250);
+    }
+
+    function choosePuzzle() {
+      const base = difficultyConfig[state.difficulty];
+      state.sweetWidth = rand(base.sweetWidth[0], base.sweetWidth[1]);
+      state.sweetStart = rand(8, 90 - state.sweetWidth - 8);
+
+      const center = state.sweetStart + state.sweetWidth / 2;
+
+      // Larger spread so pins genuinely require different angles
+      const variationByLock = {
+        rusty: 8,
+        vault: 12,
+        arcane: 18
+      };
+
+      const difficultyBonus = {
+        easy: 0,
+        normal: 4,
+        hard: 8
+      };
+
+      const spread = variationByLock[state.lockType] + difficultyBonus[state.difficulty];
+
+      // Generate unique angles for each pin
+      state.pinAngles = [];
+      for (let i = 0; i < 5; i++) {
+        let angle;
+        let attempts = 0;
+        do {
+          angle = clamp(center + rand(-spread, spread), 4, 86);
+          attempts++;
+        } while (
+          state.pinAngles.some(a => Math.abs(a - angle) < 3) && attempts < 20
+        );
+        state.pinAngles.push(angle);
+      }
+
+      updateSweetSpot();
+    }
+
+    function nextBindingPin() {
+      const next = state.pins.find(pin => !pin.set);
+      state.pins.forEach(pin => { pin.binding = false; });
+      if (next) next.binding = true;
+    }
+
+    function resetLock(fullRandom = false) {
+      state.pickAngle = 45;
+      state.attempts = 0;
+      state.solved = false;
+      clearTimeout(state.feedbackTimer);
+      el.feedbackPopup.className = 'feedback-popup';
+
+      computeBonuses();
+      choosePuzzle();
+      state.durability = state.effectiveDurability;
+      state.guardValue = 0;
+      state.guardSlowTicks = 0;
+      buildPins();
+      updateVisuals();
+      refreshGuard();
+      startGuardTimer();
+      el.successOverlay.classList.remove('show');
+      setStatus('Find the sweet spot, then apply tension to set the binding pin.', '');
+      refreshStats();
+    }
+
+    function success() {
+      state.solved = true;
+      stopGuardTimer();
+      if (state.lockType === 'arcane') {
+        playArcane();
+        showFeedback('Runes unravel.', 'arcane');
+      } else {
+        playClick();
+        showFeedback('The lock opens.', 'good');
+      }
+      setStatus('The cylinder turns. The lock clicks open.', 'good');
+      refreshStats();
+      updateVisuals();
+      el.successOverlay.classList.add('show');
+    }
+
+    function resetPinsAfterSnap() {
+      state.pins.forEach((pin, index) => {
+        pin.set = false;
+        pin.binding = index === 0;
+      });
+    }
+
+    function failPick() {
+      state.durability -= 1;
+      state.guardValue = clamp(state.guardValue + 6, 0, 100);
+      refreshGuard();
+      if (state.durability <= 0) {
+        playSnap();
+        showFeedback('Your pick snaps.', 'bad');
+        setStatus('Your pick snaps. The lock resets.', 'bad');
+        state.durability = state.effectiveDurability;
+        resetPinsAfterSnap();
+      } else {
+        playClunk();
+        showFeedback('Too much force.', 'bad');
+        setStatus('Too much force at the wrong angle. Your pick strains.', 'warn');
+      }
+      refreshStats();
+    }
+
+    function attemptSetPin() {
+      if (state.solved) return;
+      ensureAudio();
+      state.attempts += 1;
+      state.guardValue = clamp(state.guardValue + 2.5, 0, 100);
+      refreshGuard();
+
+      const binding = getActivePin();
+      if (!binding) return;
+
+      const targetAngle = state.pinAngles[binding.index];
+      const distance = Math.abs(state.pickAngle - targetAngle);
+      const near = state.effectiveTolerance + 2;
+      const warm = state.effectiveTolerance + 6;
+
+      if (state.lockType === 'arcane' && distance <= state.effectiveTolerance + 0.8 && distance > state.effectiveTolerance) {
+        playArcane();
+        showFeedback('The runes flicker around this pin...', 'arcane');
+        setStatus(`Pin ${binding.index + 1} reacts to the arcane wards, but does not set.`, 'warn');
+        refreshStats();
+        return;
+      }
+
+      if (distance <= state.effectiveTolerance) {
+        playClick();
+        showFeedback(`Pin ${binding.index + 1} clicks into place!`, 'good');
+        binding.set = true;
+        binding.binding = false;
+        nextBindingPin();
+        state.guardValue = clamp(state.guardValue - 12, 0, 100);
+        state.guardSlowTicks = 8;
+        refreshGuard();
+        const setCount = state.pins.filter(pin => pin.set).length;
+
+        if (setCount === state.pins.length) {
+          success();
+        } else {
+          const nextPin = getActivePin();
+          setStatus(`Pin ${binding.index + 1} sets. The patrol hesitates — adjust for pin ${nextPin.index + 1}.`, 'good');
+          refreshStats();
+        }
+      } else if (distance <= near) {
+        playClunk();
+        showFeedback(`Very close on pin ${binding.index + 1}...`, 'warn');
+        setStatus(`Pin ${binding.index + 1} is nearly set. Ease the angle slightly.`, 'warn');
+        refreshStats();
+      } else if (distance <= warm) {
+        playClunk();
+        showFeedback(`Pin ${binding.index + 1} shifts slightly.`, 'warn');
+        setStatus(`You feel movement on pin ${binding.index + 1}, but the angle is still off.`, '');
+        refreshStats();
+      } else {
+        showFeedback(`Pin ${binding.index + 1} won't budge.`, 'bad');
+        failPick();
+      }
+
+      if (state.guardValue >= 100 && !state.solved) patrolCaught();
+    }
+
+    function movePick(amount) {
+      if (state.solved) return;
+      state.pickAngle = clamp(state.pickAngle + amount, 0, 90);
+      updateVisuals();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 'a' || key === 'arrowleft') {
+        e.preventDefault();
+        movePick(-2);
+      }
+
+      if (key === 'd' || key === 'arrowright') {
+        e.preventDefault();
+        movePick(2);
+      }
+
+      if (key === ' ') {
+        e.preventDefault();
+        attemptSetPin();
+      }
+
+      if (key === 'r') {
+        e.preventDefault();
+        resetLock(false);
+      }
+    });
+
+    el.applyDmBtn.addEventListener('click', () => {
+      computeBonuses();
+      choosePuzzle();
+      resetLock(false);
+      showFeedback('DM settings applied.', 'good');
+    });
+
+    el.newLockBtn.addEventListener('click', () => {
+      computeBonuses();
+      choosePuzzle();
+      resetLock(true);
+    });
+
+    el.nextLockBtn.addEventListener('click', () => {
+      computeBonuses();
+      choosePuzzle();
+      resetLock(true);
+    });
+
+    ['difficulty', 'lockType', 'guardSpeed', 'dexMod', 'toolProf', 'expertise'].forEach(id => {
+      document.getElementById(id).addEventListener('change', computeBonuses);
+    });
+
+    const settingsCard = document.createElement('div');
+    settingsCard.className = 'card';
+    settingsCard.innerHTML = '<h2>Session Controls</h2><div class="buttons"><button id="restartBtn2">Restart</button><button id="audioWakeBtn" class="secondary">Enable Audio</button></div><div class="share-row"><button id="copyStandardLink">Copy Standard Link</button><button id="copyRogueLink">Copy Rogue Link</button></div><div class="share-row"><button id="copySpectatorLink">Copy Spectator Link</button><button id="copyRogueSpectatorLink">Copy Rogue + Spectator</button></div><div class="footer-note">After you host this as index.html, these buttons create links your players can use instantly.</div>';
+    document.querySelector('.sidebar').appendChild(settingsCard);
+
+    document.getElementById('restartBtn2').addEventListener('click', () => resetLock(false));
+
+    el.touchLeft.addEventListener('click', () => movePick(-2));
+    el.touchRight.addEventListener('click', () => movePick(2));
+    el.touchTension.addEventListener('click', () => attemptSetPin());
+    document.getElementById('audioWakeBtn').addEventListener('click', () => {
+      ensureAudio();
+      showFeedback('Audio enabled.', 'good');
+    });
+
+    function applyViewModesFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const rogue = params.get('mode') === 'rogue';
+      const spectator = params.get('spectator') === '1';
+      document.querySelector('.game').classList.toggle('rogue-mode', rogue);
+      document.querySelector('.game').classList.toggle('spectator-mode', spectator);
+      if (rogue && spectator) el.modeBadge.textContent = 'Rogue Spectator Mode';
+      else if (rogue) el.modeBadge.textContent = 'Rogue Mode';
+      else if (spectator) el.modeBadge.textContent = 'Spectator Mode';
+      else el.modeBadge.textContent = 'Standard Mode';
+    }
+
+    async function copyShareLink(mode = 'standard', spectator = false) {
+      const url = new URL(window.location.href);
+      url.search = '';
+      if (mode === 'rogue') url.searchParams.set('mode', 'rogue');
+      if (spectator) url.searchParams.set('spectator', '1');
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        showFeedback('Share link copied.', 'good');
+      } catch {
+        showFeedback(url.toString(), 'warn');
+      }
+    }
+
+    document.getElementById('copyStandardLink').addEventListener('click', () => copyShareLink('standard', false));
+    document.getElementById('copyRogueLink').addEventListener('click', () => copyShareLink('rogue', false));
+    document.getElementById('copySpectatorLink').addEventListener('click', () => copyShareLink('standard', true));
+    document.getElementById('copyRogueSpectatorLink').addEventListener('click', () => copyShareLink('rogue', true));
+
+    applyViewModesFromUrl();
+
+    computeBonuses();
+    applyViewModesFromUrl();
+    choosePuzzle();
+    resetLock(false);
+  </script>
+</body>
+</html>
